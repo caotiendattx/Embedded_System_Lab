@@ -1,0 +1,59 @@
+name: Zephyr Build Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: [self-hosted, linux, zephyr-builder]
+    timeout-minutes: 60
+
+    env:
+      ZEPHYR_WORKSPACE: /opt/cache/zephyr-v4.4.0
+
+    steps:
+      - name: Check environment
+        run: |
+          whoami
+          hostname
+          west --version
+          cmake --version
+          ninja --version
+          python3 --version
+          df -h
+
+      - name: Initialize Zephyr
+        run: |
+          if [ ! -d "$ZEPHYR_WORKSPACE/.west" ]; then
+            west init \
+              -m https://github.com/zephyrproject-rtos/zephyr \
+              --mr v4.4.0 \
+              "$ZEPHYR_WORKSPACE"
+          fi
+
+          cd "$ZEPHYR_WORKSPACE"
+          west update
+          west zephyr-export
+
+      - name: Build firmware
+        run: |
+          cd "$ZEPHYR_WORKSPACE"
+
+          west build -p always \
+            -b nrf52840dk/nrf52840 \
+            zephyr/samples/hello_world \
+            -d "$GITHUB_WORKSPACE/build"
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-nrf52840
+          path: |
+            build/zephyr/zephyr.bin
+            build/zephyr/zephyr.hex
+            build/zephyr/zephyr.elf
+            build/zephyr/zephyr.map
+          if-no-files-found: error
